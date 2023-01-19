@@ -265,6 +265,39 @@ describe('CoursesService', () => {
   // ... afterEach
 ```
 
+## Component Unit Testing
+- _TestBed_ with testing module configuration is used similarly to the use in services testing, 
+- in its declaration, ideally, only the component is declared, 
+the _TestBed_ testing module must compile the declared components with `TestBed.compileComponents();`, that may include async operations (downloading stylesheets, fonts, template files, etc.), therefore, handled as a promise
+
+**Rendering the component (fixture)**
+- the component is rendered with `const fixture = TestBed.createComponent(CounterComponent)` as a **fixture**,
+- fixture provides many useful utilities, namely:
+  - **change detection**: `fixture.detectChanges()`, in the testing environment, there is no automatic change detection in the DOM (component re-rendering), must be triggered  manually,
+  - **component instance**: `fixture.componentInstance`, provides an instance of the component.
+
+**Component instance**
+- mainly used to set inputs and subscribe outputs, input set requires change detection
+```ts
+const component = fixture.componentInstance;
+// Set Input
+component.startCount = 10;
+fixture.changeDetection();
+// Subscribe to Output
+component.countChange.subscribe((count) => {
+  /* … */
+});
+```
+
+
+**Unit and integration tests**
+- in a true component unit test in a complete unit isolation, the component is tested only in its own level not considering any child components (not even rendering them), this is called **shallow rendering** and the test still remains a unit test, 
+- on the other hand, if the child components are rendered, called **deep rendering**, the unit is now not as isolated and the test is considered to be rather an integration test, more on the matter [here](https://testing-angular.com/testing-components-with-children/#testing-components-with-children), 
+- when referring to a unit test, many times that may include integration tests as well, the remaining docs focus on unit tests in a sense of **integration tests**
+
+### Unit Tests with Shallow Rendering
+
+
 
 
 
