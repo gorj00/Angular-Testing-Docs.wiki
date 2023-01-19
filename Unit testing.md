@@ -268,15 +268,16 @@ describe('CoursesService', () => {
 ## Component Unit Testing
 - _TestBed_ with testing module configuration is used similarly to the use in services testing, 
 - in its declaration, ideally, only the component is declared, 
-the _TestBed_ testing module must compile the declared components with `TestBed.compileComponents();`, that may include async operations (downloading stylesheets, fonts, template files, etc.), therefore, handled as a promise
+the _TestBed_ testing module must compile the declared components with `TestBed.compileComponents()`, that may include async operations (downloading stylesheets, fonts, template files, etc.), therefore, handled as a promise
 
 **Rendering the component (fixture)**
 - the component is rendered with `const fixture = TestBed.createComponent(CounterComponent)` as a **fixture**,
 - fixture provides many useful utilities, namely:
   - **change detection**: `fixture.detectChanges()`, in the testing environment, there is no automatic change detection in the DOM (component re-rendering), must be triggered  manually,
-  - **component instance**: `fixture.componentInstance`, provides an instance of the component.
+  - **component instance**: `fixture.componentInstance`, provides an instance of the component,
+  - **debugElement**: `fixture.debugElement`, wrapper for accessing DOM elements
 
-**Component instance**
+**Component instance (by fixture)**
 - mainly used to set inputs and subscribe outputs, input set requires change detection
 ```ts
 const component = fixture.componentInstance;
@@ -289,11 +290,49 @@ component.countChange.subscribe((count) => {
 });
 ```
 
+**Debug element (by fixture)**
+- _debugElement_ contains `nativeElement` of type _any_, usually, it is a subclass of _HTMLEelement_, familiar information about the element may be extracted
+```ts
+const el = fixture.debugElement;
+const { nativeElement } = el;
+console.log(nativeElement.tagName);
+console.log(nativeElement.textContent);
+console.log(nativeElement.innerHTML);
+```
 
-**Unit and integration tests**
+**Query DOM of fixture's DebugElement**
+- in deep rendering (child components being rendered), one may want to query a child element of the fixture's _DebugElement_ for assertions, in such a case, the following methods exist:
+  - **query()**: returns first descendant meeting the condition, 
+  - **queryAll()**: returns an array of all matching elements, 
+- both mostly used with CSS selectors thanks to `By.css('...')` function as a predicate of the said methods
+```ts
+import { By } from '@angular/platform-browser';
+
+// Find the first h1 element
+const h1 = debugElement.query(By.css('h1'));
+// Find all elements with the class .user
+const userElements = debugElement.queryAll(By.css('.user'));
+```
+
+**Triggering event handlers of fixture's DebugElement**
+- there are two ways to trigger an element's event:
+  - `DebugElement.nativeElement`'s (familiar) events as _HTMLElement_ events,
+  ```ts
+  const tabs = el.queryAll(By.css('.my-tabs'));
+
+  tabs[1].nativeElement.click();
+  ```
+  - `DebugElement.triggerEventHandler('eventType', {/* event properties */})` method, the second argument is a fake object passed to the handler
+  ```ts
+  const tabs = el.queryAll(By.css('.my-tabs'));
+
+  tabs[1].triggerEventHandler('click', null);
+  ```
+
+**Unit and integration tests (child components)**
 - in a true component unit test in a complete unit isolation, the component is tested only in its own level not considering any child components (not even rendering them), this is called **shallow rendering** and the test still remains a unit test, 
 - on the other hand, if the child components are rendered, called **deep rendering**, the unit is now not as isolated and the test is considered to be rather an integration test, more on the matter [here](https://testing-angular.com/testing-components-with-children/#testing-components-with-children), 
-- when referring to a unit test, many times that may include integration tests as well, the remaining docs focus on unit tests in a sense of **integration tests**
+- when referring to unit tests, many times that may include integration tests as well, and indeed, the larger part of docs focuses on unit tests in a sense of **integration tests**
 
 ### Unit Tests with Shallow Rendering
 
