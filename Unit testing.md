@@ -143,14 +143,18 @@ describe('CalculatorService suite', () => {
 - `HttpTestingController` is used to simulate the request (not regular _HttpClientModule_!),
 
 **Simulating request**
-- the request may be simulated with _HttpTestingController_'s `expectOne()` method, meaning expect one request to have been made (alternatively, `expectNone()` is provided to expect none such request has been made), example of _expectOne_: `httpTestingController.expectOne('api_path')`
+- the request may be simulated with _HttpTestingController_'s `expectOne()` method, meaning expect one request to have been made (alternatively, `expectNone()` is provided to expect none such request has been made), example of _expectOne_: `httpTestingController.expectOne('api_path')`,
+- the request than holds all the familiar request-related information that one may test as well (request method type, params, etc.)
 
 **Providing data as a response**
-- the request than holds all the familiar request-related information that one may test as well (request method type, params, etc.),
 - use the request's `flush()` method to provide manually the data the simulated request is supposed to provide
 
 **Simulating an errored response**
-- for testing ***errored** requests, make sure the subscriber's _next_ and _complete_ branches fail the test with `fail()`; furthermore, provide an error response `{ status: 500 }` in the request's _flush_ method
+- for testing **errored** requests, make sure the subscriber's _next_ and _complete_ branches fail the test with `fail()`; furthermore, provide an error response `{ status: 500 }` in the request's _flush_ method
+
+**Request parameters**
+- to test the request's parameters, access each with `request.params.get('param_name')` method to assert for it,
+- as the full url is filled with the params sent, one cannot simply provide only the api path to _expectOne/None()_ (because it lacks the params in the string and would not catch the given endpoint correctly); therefore, when providing api path to the said methods, use a function and compare it to the url property, example: `expectOne(req => req.url === '/api/lessons')`
 
 **Request verification**
 - use _afterEach_ hook that is applied to each test individually to **verify** with _HttpTestingController_'s `verify()` method that each test's _expectOne_ or _expectNone_ has beed fulfilled correctly and no more or less requests had been made
@@ -221,6 +225,40 @@ describe('CoursesService', () => {
     expect(req.request.method).toEqual('PUT');
 
     req.flush('Save course failed', { status: 500, statusText: 'Internal Server Error' });
+
+  });
+
+  // ... afterEach
+```
+**Example use request params**
+```ts
+// ... test suite
+  // ... beforeEach
+    // ... testing module configuration
+  
+  it('should find a list of lessons', () => {
+    coursesService.findLessons(12)
+      .subscribe(lessons => {
+        expect(lessons).toBeTruthy();
+        expect(lessons.length).toBe(3);
+      });
+
+    const req = httpTestingController.expectOne(
+      // because the full url contains parameters
+      req => req.url === '/api/lessons'
+    );
+    expect(req.request.method).toEqual('GET');
+
+    // assert for each of the params
+    expect(req.request.params.get('courseId')).toEqual('12');
+    expect(req.request.params.get('filter')).toEqual('');
+    expect(req.request.params.get('sortOrder')).toEqual('asc');
+    expect(req.request.params.get('pageNumber')).toEqual('0');
+    expect(req.request.params.get('pageSize')).toEqual('3');
+
+    req.flush({
+      payload: findLessonsForCourse(12).slice(0, 3)
+    });
 
   });
 
