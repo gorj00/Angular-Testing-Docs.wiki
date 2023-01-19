@@ -335,6 +335,56 @@ const userElements = debugElement.queryAll(By.css('.user'));
 - when referring to unit tests, many times that may include integration tests as well, and indeed, the larger part of docs focuses on unit tests in a sense of **integration tests**
 
 ### Unit Tests with Shallow Rendering
+- to ignore the child component, one just does not declare them in the testing module configuration _TestBed_,
+- this then throws errors: `'child-component' is not a known element`,
+- to remove those, define `NO_ERRORS_SCHEMA` in the configuration, 
+- example of _TestBed_ for _HomeComponent_ unit test with shallow rendering of child component _AppCounter_ follows:
+```ts
+TestBed.configureTestingModule({
+  declarations: [HomeComponent],
+  schemas: [NO_ERRORS_SCHEMA],
+}).compileComponents()
+```
+
+**Child component presence test**
+```ts
+it('renders an independent counter', () => {
+  const counter = debugElement.query(By.css('app-counter'));
+  expect(counter).toBeTruthy();
+});
+```
+**Child component inputs test**
+- _DebugElement_ contains `properties` object of `{ [key: string]: any }` type
+```ts
+it('passes a start count', () => {
+  const counter = debugElement.query(By.css('app-counter'));
+  expect(counter.properties.startCount).toBe(5);
+});
+```
+
+**Child component output events test**
+- as there is no rendered child component, one has to simulate the output emitted by the child component
+```ts
+it('listens for count changes', () => {
+  spyOn(console, 'log');
+  const counter = debugElement.query(By.css('app-counter'));
+  const count = 5;
+  counter.triggerEventHandler('countChange', count);
+  expect(console.log).toHaveBeenCalledWith(
+    'countChange event from CounterComponent',
+    count,
+  );
+});
+
+/* `countChange` from the child component below as event
+
+<app-counter
+  [startCount]="5"
+  (countChange)="handleCountChange($event)"
+></app-counter>
+*/
+```
+
 
 
 
