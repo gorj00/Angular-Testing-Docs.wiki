@@ -8,9 +8,10 @@
 - no real http requests are triggered, the calls are simulated and responses mocked
 
 ### Test Suite and Tests
-- series of tests may be put into oen thematic block (suite) with `describe()`,
+- series of tests may be put into one thematic block (suite) with `describe()`,
 - the test itself is declared with `it('test name', () => { /* test fn */})`, its internal assertions are declared with `expect()`,
-- one test file may have any numbers of suites and tests, suites may be even nested into each other to any number of levels
+- one test file may have any numbers of suites and tests, suites may be even nested into each other to any number of levels,
+- manually, one may make the test fail with `fail()` or set as pending with `pending()`
 
 ### Test Suite Hooks
 - logic may be applied to all tests prior in a suite in a `beforeEach` hook, 
@@ -28,7 +29,6 @@
 - ideally each test has a fresh clean set-up, may be achieved by _beforeEach_ hook,
 - dependencies and values set in the hooks that should be available to tests must be declared in the scope containing both – the hooks and the tests,
 - dependencies and instances are set with `TestBed.get(/* dependency */)`,
-- instead of regular Angular _HttpClientModule_, use `HttpTestingController` which does not send real http requests
 
 **Generic suite layout**
 ```ts
@@ -87,5 +87,148 @@ describe('CoursesService suite', () => {
 ```
 
 ## Service Unit Testing
+- as said before, one **cannot** inject real services (or other dependencies) during tests,
+- if the service imports _HttpClientModule_, in the TesBed, use an alternative for testing: instead of regular Angular _HttpClientModule_, use `HttpTestingController` which does not send real http requests
+
+**Mock strategies**
+- in terms of other provided dependencies, use **jasmine spies** to mock the services, that is quite a common jasmine-based solution, there are other strategies to provide mocked services, [here](https://generic-ui.com/blog/mocking-dependencies-in-angular) are a couple of other strategies, 
+- the jasmine-based solution is taken in these docs as the default
+
+**Requesting and receiving data over HTTP**
+- where requesting and receiving data over http, no real requests are sent, the request are **manually simulated** and data provided from **mocked data** resources (_cypress_ may be used to generate them)
+
+### Jasmine spy to mock a service dependency
+- assuming there's a calculator service one is to test, such a service makes use of an additional logger service as its dependency, the spy would be set-up in the following manner: `loggerSpy = jasmine.createSpyObj('LoggerService', ["log"]);`, where
+  - `LoggerService` - is the name of the service to spy on, 
+  - `["log"]` - is an array of methods of the service to spy on.
+- when then providing the service dependency in a testing module configuration, configure the dependency with the jasmine spy: `{ provide: LoggerService, useValue: loggerSpy },
+`
+- one may assert on the dependency's method being called with expect's `toHaveBeenCalledTimes()` method
+
+**Example use of jasmine spy**
+```ts
+describe('CalculatorService suite', () => {
+  let calculator: CalculatorService;
+  let loggerSpy: any;
+
+  beforeEach(() => {
+    // Mock the services dependency
+    loggerSpy = jasmine.createSpyObj('LoggerService', ["log"]);
+
+    // Simulates the environment of using DI with testing module
+    TestBed.configureTestingModule({
+      providers: [
+        // Real instance as it is being tested
+        CalculatorService,
+        // Configure the injection with the mocked dependency spy
+        { provide: LoggerService, useValue: loggerSpy },
+      ]
+    });
+
+    // Instantiate the tested service
+    calculator = TestBed.get(CalculatorService);
+  });
+
+  it('should add two numbers', () => {
+    const result = calculator.add(2, 2);
+    expect(result).toBe(4);
+    // See if the log method has been called only once!
+    expect(loggerSpy.log).toHaveBeenCalledTimes(1);
+  });
+});	
+```
+
+### Requesting and Receiving Data with the Service
+- in a normal setting; first, the data is requested and then handled; in tests, it is the other way around, i.e., the data is first handled (in subscription) and then request is manually simulated,
+- `HttpTestingController` is used to simulate the request (not regular _HttpClientModule_!),
+
+**Simulating request**
+- the request may be simulated with _HttpTestingController_'s `expectOne()` method, meaning expect one request to have been made (alternatively, `expectNone()` is provided to expect none such request has been made), example of _expectOne_: `httpTestingController.expectOne('api_path')`
+
+**Providing data as a response**
+- the request than holds all the familiar request-related information that one may test as well (request method type, params, etc.),
+- use the request's `flush()` method to provide manually the data the simulated request is supposed to provide
+
+**Simulating an errored response**
+- for testing ***errored** requests, make sure the subscriber's _next_ and _complete_ branches fail the test with `fail()`; furthermore, provide an error response `{ status: 500 }` in the request's _flush_ method
+
+**Request verification**
+- use _afterEach_ hook that is applied to each test individually to **verify** with _HttpTestingController_'s `verify()` method that each test's _expectOne_ or _expectNone_ has beed fulfilled correctly and no more or less requests had been made
+
+**Example use of requested and received data**
+```ts
+describe('CoursesService', () => {
+  let coursesService: CoursesService;
+  let httpTestingController: HttpTestingController;
+
+  beforeEach(() => {
+
+    TestBed.configureTestingModule({
+      // Http client for testing purposes
+      imports: [HttpClientTestingModule],
+      providers: [
+        CoursesService,
+      ]
+    });
+
+    coursesService = TestBed.get(CoursesService);
+    httpTestingController = TestBed.get(HttpTestingController);
+  });
+
+  it('should retrieve all courses', () => {
+    // 1. RECEIVED DATA HANDLING
+    coursesService.findAllCourses()
+      .subscribe(courses => {
+        expect(courses).toBeTruthy('No courses returned');
+        expect(courses.length).toBe(12, "Incorrect number of courses");
+
+        const course = courses.find(course => course.id === 12);
+        expect(course.titles.description).toBe('Angular Testing Course');
+      });
+
+    // 2. REQUEST DATA WITH A SIMULATED REQUEST
+    // simulates request
+    const req = httpTestingController.expectOne('/api/courses');
+    expect(req.request.method).toEqual('GET');
+    // provides data to subscribe
+    req.flush({ payload: Object.values(COURSES)});
+  });
+
+  afterEach(() => {
+    // only one request has been sent, due to usage of `expectOne`
+    httpTestingController.verify();
+  });
+});
+```
+**Example use of an errored response**
+```ts
+// ... test suite
+  // ... beforeEach
+    // ... testing module configuration
+  
+  it('should give an error if save course fails', () => {
+    const changes: Partial<Course> = {
+      titles: {description: 'Testing Course'},
+    };
+    coursesService.saveCourse(12, changes)
+      .subscribe(
+        () => fail('the save course operation should have failed'),
+        (error: HttpErrorResponse) => expect(error.status).toBe(500),
+        () => fail('the save course operation should have failed'),
+      );
+
+    const req = httpTestingController.expectOne('/api/courses/12');
+    expect(req.request.method).toEqual('PUT');
+
+    req.flush('Save course failed', { status: 500, statusText: 'Internal Server Error' });
+
+  });
+
+  // ... afterEach
+```
+
+
+
+
 
 
